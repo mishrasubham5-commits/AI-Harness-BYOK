@@ -1,0 +1,509 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOptionalNonNegInt(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is int && data[field] >= 0);
+    }
+
+    function isOptionalNonNegNumber(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is number && data[field] >= 0);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'defaultProvider', 'defaultModel', 'theme', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'defaultProvider', 'defaultModel', 'theme', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid == request.auth.uid && data.uid == userId
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() >= 0 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.defaultProvider is string && data.defaultProvider in ['gemini', 'openai', 'anthropic']
+        && data.defaultModel is string && data.defaultModel.size() > 0 && data.defaultModel.size() <= 100
+        && data.theme is string && data.theme in ['dark', 'light']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll(['ownerId', 'aboutYou', 'communicationStyle', 'responseFormat', 'aiRole', 'additionalInstructions', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'aboutYou', 'communicationStyle', 'responseFormat', 'aiRole', 'additionalInstructions', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.aboutYou is string && data.aboutYou.size() <= 4000
+        && data.communicationStyle is string && data.communicationStyle.size() <= 2000
+        && data.responseFormat is string && data.responseFormat.size() <= 2000
+        && data.aiRole is string && data.aiRole.size() <= 1000
+        && data.additionalInstructions is string && data.additionalInstructions.size() <= 4000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'provider', 'model', 'summary', 'summaryUpToMessageCount', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'provider', 'model', 'summary', 'summaryUpToMessageCount', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.provider is string && data.provider in ['gemini', 'openai', 'anthropic']
+        && data.model is string && data.model.size() > 0 && data.model.size() <= 100
+        && data.summary is string && data.summary.size() <= 12000
+        && data.summaryUpToMessageCount is int && data.summaryUpToMessageCount >= 0
+        && data.messageCount is int && data.messageCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, userId, conversationId) {
+      return data.keys().hasAll(['ownerId', 'conversationId', 'role', 'content', 'provider', 'model', 'toolsUsed', 'citations', 'attachments', 'tokenCount', 'latencyMs', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'conversationId', 'role', 'content', 'provider', 'model', 'toolsUsed', 'citations', 'attachments',
+          'tokenCount', 'inputTokens', 'outputTokens', 'totalTokens', 'tokenSource', 'estimatedCostUsd', 'estimatedCostInr',
+          'costAvailable', 'toolCallCount', 'executedAtIso', 'latencyMs', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.conversationId is string && data.conversationId.size() > 0 && data.conversationId.size() <= 128 && data.conversationId == conversationId
+        && data.role is string && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() <= 100000
+        && data.provider is string && data.provider in ['gemini', 'openai', 'anthropic', 'user']
+        && data.model is string && data.model.size() > 0 && data.model.size() <= 100
+        && data.toolsUsed is list && data.toolsUsed.size() <= 10 && (data.toolsUsed.size() == 0 || (data.toolsUsed[0] is string && data.toolsUsed[0].size() <= 64))
+        && data.citations is list && data.citations.size() <= 25 && (data.citations.size() == 0 || data.citations[0] is map)
+        && data.attachments is list && data.attachments.size() <= 10 && (data.attachments.size() == 0 || data.attachments[0] is map)
+        && data.tokenCount is int && data.tokenCount >= 0
+        && isOptionalNonNegInt(data, 'inputTokens')
+        && isOptionalNonNegInt(data, 'outputTokens')
+        && isOptionalNonNegInt(data, 'totalTokens')
+        && (!('tokenSource' in data) || (data.tokenSource is string && data.tokenSource in ['reported', 'unavailable']))
+        && isOptionalNonNegNumber(data, 'estimatedCostUsd')
+        && isOptionalNonNegNumber(data, 'estimatedCostInr')
+        && (!('costAvailable' in data) || data.costAvailable is bool)
+        && isOptionalNonNegInt(data, 'toolCallCount')
+        && (!('executedAtIso' in data) || (data.executedAtIso is string && data.executedAtIso.size() <= 64))
+        && data.latencyMs is int && data.latencyMs >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDocument(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'fileType', 'sizeBytes', 'scope', 'conversationId', 'status', 'chunkCount', 'pageCount', 'errorMessage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'fileType', 'sizeBytes', 'scope', 'conversationId', 'status', 'chunkCount', 'pageCount', 'errorMessage', 'storagePath', 'indexMode', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 255
+        && data.fileType is string && data.fileType in ['pdf', 'docx', 'txt']
+        && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 20971520
+        && data.scope is string && data.scope in ['temporary', 'permanent']
+        && data.conversationId is string && data.conversationId.size() <= 128
+        && data.status is string && data.status in ['uploading', 'processing', 'indexed', 'completed', 'failed']
+        && data.chunkCount is int && data.chunkCount >= 0
+        && data.pageCount is int && data.pageCount >= 0
+        && data.errorMessage is string && data.errorMessage.size() <= 500
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 500))
+        && (!('indexMode' in data) || (data.indexMode is string && data.indexMode in ['gemini', 'openai', 'lexical']))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentChunk(data, userId, documentId) {
+      return data.keys().hasAll(['ownerId', 'documentId', 'documentName', 'scope', 'conversationId', 'pageOrSection', 'text', 'embedding', 'embeddingProvider', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'documentId', 'documentName', 'scope', 'conversationId', 'pageOrSection', 'text', 'embedding', 'embeddingProvider', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.documentId is string && data.documentId.size() > 0 && data.documentId.size() <= 128 && data.documentId == documentId
+        && data.documentName is string && data.documentName.size() > 0 && data.documentName.size() <= 255
+        && data.scope is string && data.scope in ['temporary', 'permanent']
+        && data.conversationId is string && data.conversationId.size() <= 128
+        && data.pageOrSection is string && data.pageOrSection.size() <= 100
+        && data.text is string && data.text.size() <= 4000
+        && data.embedding is list && data.embedding.size() <= 4096 && (data.embedding.size() == 0 || data.embedding[0] is number)
+        && data.embeddingProvider is string && data.embeddingProvider in ['gemini', 'openai', 'lexical']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEncryptedCredential(data, userId, credentialId) {
+      return data.keys().hasAll(['ownerId', 'provider', 'status', 'keyHint', 'errorMessage', 'iv', 'authTag', 'ciphertext', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'provider', 'status', 'keyHint', 'errorMessage', 'iv', 'authTag', 'ciphertext', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.provider is string && data.provider in ['gemini', 'openai', 'anthropic', 'tavily', 'gmail_oauth'] && data.provider == credentialId
+        && data.status is string && data.status in ['connected', 'invalid', 'disconnected']
+        && data.keyHint is string && data.keyHint.size() <= 320
+        && data.errorMessage is string && data.errorMessage.size() <= 300
+        && data.iv is string && data.iv.size() <= 128
+        && data.authTag is string && data.authTag.size() <= 128
+        && data.ciphertext is string && data.ciphertext.size() <= 4096
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConnectedApp(data, userId, appId) {
+      return data.keys().hasAll(['ownerId', 'appId', 'connected', 'accountLabel', 'authMethod', 'permissionsScope', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'appId', 'connected', 'accountLabel', 'authMethod', 'permissionsScope', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.appId is string && data.appId in ['gmail', 'tavily'] && data.appId == appId
+        && data.connected is bool
+        && data.accountLabel is string && data.accountLabel.size() <= 320
+        && data.authMethod is string && data.authMethod in ['oauth', 'api_key', 'none']
+        && data.permissionsScope is string && data.permissionsScope.size() <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyBrief(data, userId, briefId) {
+      return data.keys().hasAll([
+          'ownerId', 'briefDate', 'timezone', 'title', 'status', 'kpis', 'executiveSummary',
+          'importantEmails', 'financialUpdates', 'careerOpportunities', 'upcomingEvents',
+          'categories', 'skippedEmails', 'skippedCount', 'emailsAnalysed', 'provider', 'model',
+          'executedAtIso', 'latencyMs', 'tokenCount', 'tokenSource', 'costAvailable',
+          'summaryMarkdown', 'topics', 'sourceCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'briefDate', 'timezone', 'title', 'status', 'kpis', 'executiveSummary',
+          'importantEmails', 'financialUpdates', 'careerOpportunities', 'upcomingEvents',
+          'categories', 'skippedEmails', 'skippedCount', 'emailsAnalysed', 'provider', 'model',
+          'executedAtIso', 'latencyMs', 'inputTokens', 'outputTokens', 'totalTokens',
+          'tokenCount', 'tokenSource', 'estimatedCostUsd', 'estimatedCostInr', 'costAvailable',
+          'summaryMarkdown', 'topics', 'sourceCount', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.briefDate is string && data.briefDate.matches('^\\d{4}-\\d{2}-\\d{2}$') && briefId == data.briefDate
+        && data.timezone is string && data.timezone.size() > 0 && data.timezone.size() <= 80
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.status is string && data.status in ['ready', 'no_emails', 'failed']
+        && data.kpis is map
+        && data.executiveSummary is string && data.executiveSummary.size() <= 4000
+        && data.importantEmails is list && data.importantEmails.size() <= 35 && (data.importantEmails.size() == 0 || data.importantEmails[0] is map)
+        && data.financialUpdates is map
+        && data.careerOpportunities is list && data.careerOpportunities.size() <= 25 && (data.careerOpportunities.size() == 0 || data.careerOpportunities[0] is map)
+        && data.upcomingEvents is list && data.upcomingEvents.size() <= 25 && (data.upcomingEvents.size() == 0 || data.upcomingEvents[0] is map)
+        && data.categories is list && data.categories.size() <= 20 && (data.categories.size() == 0 || data.categories[0] is map)
+        && data.skippedEmails is list && data.skippedEmails.size() <= 50 && (data.skippedEmails.size() == 0 || data.skippedEmails[0] is map)
+        && data.skippedCount is int && data.skippedCount >= 0
+        && data.emailsAnalysed is int && data.emailsAnalysed >= 0
+        && data.provider is string && data.provider in ['gemini', 'openai', 'anthropic', 'system']
+        && data.model is string && data.model.size() > 0 && data.model.size() <= 100
+        && data.executedAtIso is string && data.executedAtIso.size() <= 64
+        && data.latencyMs is int && data.latencyMs >= 0
+        && isOptionalNonNegInt(data, 'inputTokens')
+        && isOptionalNonNegInt(data, 'outputTokens')
+        && isOptionalNonNegInt(data, 'totalTokens')
+        && data.tokenCount is int && data.tokenCount >= 0
+        && data.tokenSource is string && data.tokenSource in ['reported', 'unavailable']
+        && isOptionalNonNegNumber(data, 'estimatedCostUsd')
+        && isOptionalNonNegNumber(data, 'estimatedCostInr')
+        && data.costAvailable is bool
+        && data.summaryMarkdown is string && data.summaryMarkdown.size() <= 40000
+        && data.topics is list && data.topics.size() <= 20 && (data.topics.size() == 0 || (data.topics[0] is string && data.topics[0].size() <= 80))
+        && data.sourceCount is int && data.sourceCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBriefSchedule(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'enabled', 'timeHHMM', 'timezone', 'recurringConsent', 'consentAtIso',
+          'defaultProvider', 'defaultModel', 'lastRunDate', 'lastStatus', 'lastError', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'enabled', 'timeHHMM', 'timezone', 'recurringConsent', 'consentAtIso',
+          'defaultProvider', 'defaultModel', 'lastRunDate', 'lastStatus', 'lastError', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.enabled is bool
+        && data.recurringConsent is bool
+        && (!data.enabled || data.recurringConsent == true)
+        && data.timeHHMM is string && data.timeHHMM.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && data.timezone is string && data.timezone.size() > 0 && data.timezone.size() <= 80
+        && data.consentAtIso is string && data.consentAtIso.size() <= 64
+        && data.defaultProvider is string && data.defaultProvider in ['gemini', 'openai', 'anthropic']
+        && data.defaultModel is string && data.defaultModel.size() > 0 && data.defaultModel.size() <= 100
+        && data.lastRunDate is string && data.lastRunDate.size() <= 32
+        && data.lastStatus is string && data.lastStatus in ['idle', 'ready', 'no_emails', 'failed']
+        && data.lastError is string && data.lastError.size() <= 400
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvaluationResult(data, userId) {
+      return data.keys().hasAll(['ownerId', 'suiteName', 'provider', 'model', 'promptText', 'responseText', 'score', 'latencyMs', 'tokenCount', 'passed', 'notes', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'suiteName', 'provider', 'model', 'promptText', 'responseText', 'score', 'latencyMs', 'tokenCount', 'passed', 'notes', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.suiteName is string && data.suiteName.size() > 0 && data.suiteName.size() <= 160
+        && data.provider is string && data.provider in ['gemini', 'openai', 'anthropic']
+        && data.model is string && data.model.size() > 0 && data.model.size() <= 100
+        && data.promptText is string && data.promptText.size() <= 8000
+        && data.responseText is string && data.responseText.size() <= 40000
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.latencyMs is int && data.latencyMs >= 0
+        && data.tokenCount is int && data.tokenCount >= 0
+        && data.passed is bool
+        && data.notes is string && data.notes.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUsageLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'action', 'provider', 'model', 'status', 'tokenCount', 'latencyMs', 'toolsUsed', 'errorMessage', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'action', 'provider', 'model', 'status', 'tokenCount', 'inputTokens', 'outputTokens', 'totalTokens',
+          'tokenSource', 'estimatedCostUsd', 'estimatedCostInr', 'costAvailable', 'toolCallCount', 'executedAtIso',
+          'latencyMs', 'toolsUsed', 'errorMessage', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.action is string && data.action in ['chat', 'document_upload', 'gmail_sync', 'web_search', 'evaluation', 'daily_brief']
+        && data.provider is string && data.provider in ['gemini', 'openai', 'anthropic', 'tavily', 'gmail', 'system']
+        && data.model is string && data.model.size() <= 100
+        && data.status is string && data.status in ['success', 'error']
+        && data.tokenCount is int && data.tokenCount >= 0
+        && isOptionalNonNegInt(data, 'inputTokens')
+        && isOptionalNonNegInt(data, 'outputTokens')
+        && isOptionalNonNegInt(data, 'totalTokens')
+        && (!('tokenSource' in data) || (data.tokenSource is string && data.tokenSource in ['reported', 'unavailable']))
+        && isOptionalNonNegNumber(data, 'estimatedCostUsd')
+        && isOptionalNonNegNumber(data, 'estimatedCostInr')
+        && (!('costAvailable' in data) || data.costAvailable is bool)
+        && isOptionalNonNegInt(data, 'toolCallCount')
+        && (!('executedAtIso' in data) || (data.executedAtIso is string && data.executedAtIso.size() <= 64))
+        && data.latencyMs is int && data.latencyMs >= 0
+        && data.toolsUsed is list && data.toolsUsed.size() <= 10 && (data.toolsUsed.size() == 0 || (data.toolsUsed[0] is string && data.toolsUsed[0].size() <= 64))
+        && data.errorMessage is string && data.errorMessage.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['defaultProvider', 'defaultModel', 'theme', 'displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      match /preferences/{prefId} {
+        allow get: if isValidId(userId) && prefId == 'global' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && prefId == 'global'
+          && isOwner(userId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && prefId == 'global'
+          && isOwner(userId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['aboutYou', 'communicationStyle', 'responseFormat', 'aiRole', 'additionalInstructions', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversation(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'model', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'summaryUpToMessageCount', 'messageCount', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'provider', 'model', 'summary', 'summaryUpToMessageCount', 'messageCount', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(conversationId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId)
+            && isValidId(conversationId)
+            && isValidId(messageId)
+            && isOwner(userId)
+            && isValidMessage(incoming(), userId, conversationId)
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId))
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+        }
+      }
+
+      match /documents/{documentId} {
+        allow get: if isValidId(userId) && isValidId(documentId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(documentId)
+          && isOwner(userId)
+          && isValidDocument(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(documentId)
+          && isOwner(userId)
+          && isValidDocument(incoming(), userId)
+          && !(existing().status in ['indexed', 'completed', 'failed'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'chunkCount', 'pageCount', 'errorMessage', 'storagePath', 'indexMode', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(documentId) && isOwner(userId);
+
+        match /chunks/{chunkId} {
+          allow get: if isValidId(userId) && isValidId(documentId) && isValidId(chunkId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(documentId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId)
+            && isValidId(documentId)
+            && isValidId(chunkId)
+            && isOwner(userId)
+            && isValidDocumentChunk(incoming(), userId, documentId)
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/documents/$(documentId))
+            && get(/databases/$(database)/documents/users/$(userId)/documents/$(documentId)).data.ownerId == request.auth.uid;
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(documentId) && isValidId(chunkId) && isOwner(userId);
+        }
+      }
+
+      match /credentials/{credentialId} {
+        allow get: if isValidId(userId) && credentialId in ['gemini', 'openai', 'anthropic', 'tavily', 'gmail_oauth'] && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && credentialId in ['gemini', 'openai', 'anthropic', 'tavily', 'gmail_oauth']
+          && isOwner(userId)
+          && isValidEncryptedCredential(incoming(), userId, credentialId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && credentialId in ['gemini', 'openai', 'anthropic', 'tavily', 'gmail_oauth']
+          && isOwner(userId)
+          && isValidEncryptedCredential(incoming(), userId, credentialId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().provider == existing().provider
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'keyHint', 'errorMessage', 'iv', 'authTag', 'ciphertext', 'updatedAt']);
+        allow delete: if isValidId(userId) && credentialId in ['gemini', 'openai', 'anthropic', 'tavily', 'gmail_oauth', 'gmail_imap'] && isOwner(userId);
+      }
+
+      match /connectedApps/{appId} {
+        allow get: if isValidId(userId) && appId in ['gmail', 'tavily'] && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && appId in ['gmail', 'tavily']
+          && isOwner(userId)
+          && isValidConnectedApp(incoming(), userId, appId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && appId in ['gmail', 'tavily']
+          && isOwner(userId)
+          && isValidConnectedApp(incoming(), userId, appId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().appId == existing().appId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['connected', 'accountLabel', 'authMethod', 'permissionsScope', 'updatedAt']);
+        allow delete: if isValidId(userId) && appId in ['gmail', 'tavily'] && isOwner(userId);
+      }
+
+      // One immutable Daily Brief per user per date; updates blocked so existing reports cannot be regenerated/mutated
+      match /dailyBriefs/{briefId} {
+        allow get: if isValidId(userId) && isValidId(briefId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(briefId)
+          && isOwner(userId)
+          && isValidDailyBrief(incoming(), userId, briefId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(briefId) && isOwner(userId);
+      }
+
+      match /briefSchedules/{scheduleId} {
+        allow get: if isValidId(userId) && scheduleId == 'default' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && scheduleId == 'default'
+          && isOwner(userId)
+          && isValidBriefSchedule(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && scheduleId == 'default'
+          && isOwner(userId)
+          && isValidBriefSchedule(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /evaluations/{evalId} {
+        allow get: if isValidId(userId) && isValidId(evalId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(evalId)
+          && isOwner(userId)
+          && isValidEvaluationResult(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(evalId) && isOwner(userId);
+      }
+
+      match /usageLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidUsageLog(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      // Legacy Personal Memory cleanup-only rule
+      match /memories/{memoryId} {
+        allow get, create, update: if false;
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow delete: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+      }
+
+      // Legacy providerStatus cleanup-only rule
+      match /providerStatus/{provider} {
+        allow get, create, update: if false;
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow delete: if isValidId(userId) && provider in ['gemini', 'openai', 'tavily'] && isOwner(userId);
+      }
+    }
+  }
+}

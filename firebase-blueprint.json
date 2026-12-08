@@ -1,0 +1,767 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and default workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "defaultProvider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "anthropic"]
+        },
+        "defaultModel": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "defaultProvider", "defaultModel", "theme", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Global custom instructions and workspace defaults for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "aboutYou": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "communicationStyle": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "responseFormat": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "aiRole": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "additionalInstructions": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "aboutYou", "communicationStyle", "responseFormat", "aiRole", "additionalInstructions", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A persistent chat conversation owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "anthropic"]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "summaryUpToMessageCount": {
+          "type": "integer"
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "provider", "model", "summary", "summaryUpToMessageCount", "messageCount", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A user or assistant message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "conversationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 100000
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "anthropic", "user"]
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "toolsUsed": {
+          "type": "array",
+          "description": "Bounded list of up to 10 tool labels invoked for this response."
+        },
+        "citations": {
+          "type": "array",
+          "description": "Bounded list of up to 25 source citations (web URLs, Gmail, or document pages)."
+        },
+        "attachments": {
+          "type": "array",
+          "description": "Bounded list of up to 10 attached document references."
+        },
+        "tokenCount": {
+          "type": "integer"
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "totalTokens": {
+          "type": "integer"
+        },
+        "tokenSource": {
+          "type": "string",
+          "enum": ["reported", "unavailable"]
+        },
+        "estimatedCostUsd": {
+          "type": "number"
+        },
+        "estimatedCostInr": {
+          "type": "number"
+        },
+        "costAvailable": {
+          "type": "boolean"
+        },
+        "toolCallCount": {
+          "type": "integer"
+        },
+        "executedAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "latencyMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "conversationId", "role", "content", "provider", "model", "toolsUsed", "citations", "attachments", "tokenCount", "latencyMs", "createdAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Metadata and private object storage pointer for an uploaded document indexed for RAG (up to 20 MB).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "fileType": {
+          "type": "string",
+          "enum": ["pdf", "docx", "txt"]
+        },
+        "sizeBytes": {
+          "type": "integer"
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["temporary", "permanent"]
+        },
+        "conversationId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["uploading", "processing", "indexed", "completed", "failed"]
+        },
+        "chunkCount": {
+          "type": "integer"
+        },
+        "pageCount": {
+          "type": "integer"
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "storagePath": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "indexMode": {
+          "type": "string",
+          "enum": ["gemini", "openai", "lexical"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "fileType", "sizeBytes", "scope", "conversationId", "status", "chunkCount", "pageCount", "errorMessage", "createdAt", "updatedAt"]
+    },
+    "DocumentChunk": {
+      "title": "DocumentChunk",
+      "description": "Persistent indexed text chunk and optional embedding vector belonging to a DocumentRecord.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentName": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["temporary", "permanent"]
+        },
+        "conversationId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "pageOrSection": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "embedding": {
+          "type": "array",
+          "description": "Optional embedding vector (up to 4096 floats)."
+        },
+        "embeddingProvider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "lexical"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "documentId", "documentName", "scope", "conversationId", "pageOrSection", "text", "embedding", "embeddingProvider", "createdAt"]
+    },
+    "EncryptedCredential": {
+      "title": "EncryptedCredential",
+      "description": "AES-256-GCM encrypted BYOK credential envelope and non-secret connection status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "anthropic", "tavily", "gmail_oauth"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["connected", "invalid", "disconnected"]
+        },
+        "keyHint": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "iv": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "authTag": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "ciphertext": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "provider", "status", "keyHint", "errorMessage", "iv", "authTag", "ciphertext", "updatedAt"]
+    },
+    "ConnectedApp": {
+      "title": "ConnectedApp",
+      "description": "Per-user connected external application state and permission metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appId": {
+          "type": "string",
+          "enum": ["gmail", "tavily"]
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "accountLabel": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "authMethod": {
+          "type": "string",
+          "enum": ["oauth", "api_key", "none"]
+        },
+        "permissionsScope": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "appId", "connected", "accountLabel", "authMethod", "permissionsScope", "updatedAt"]
+    },
+    "DailyBriefReport": {
+      "title": "DailyBriefReport",
+      "description": "Immutable per-user, per-day structured Daily Brief report and execution metrics.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "briefDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ready", "no_emails", "failed"]
+        },
+        "kpis": {
+          "type": "object"
+        },
+        "executiveSummary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "importantEmails": {
+          "type": "array"
+        },
+        "financialUpdates": {
+          "type": "object"
+        },
+        "careerOpportunities": {
+          "type": "array"
+        },
+        "upcomingEvents": {
+          "type": "array"
+        },
+        "categories": {
+          "type": "array"
+        },
+        "skippedEmails": {
+          "type": "array"
+        },
+        "skippedCount": {
+          "type": "integer"
+        },
+        "emailsAnalysed": {
+          "type": "integer"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "anthropic", "system"]
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "executedAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "latencyMs": {
+          "type": "integer"
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "totalTokens": {
+          "type": "integer"
+        },
+        "tokenCount": {
+          "type": "integer"
+        },
+        "tokenSource": {
+          "type": "string",
+          "enum": ["reported", "unavailable"]
+        },
+        "estimatedCostUsd": {
+          "type": "number"
+        },
+        "estimatedCostInr": {
+          "type": "number"
+        },
+        "costAvailable": {
+          "type": "boolean"
+        },
+        "summaryMarkdown": {
+          "type": "string",
+          "maxLength": 40000
+        },
+        "topics": {
+          "type": "array",
+          "description": "Up to 20 topic tags covered in the Daily Brief."
+        },
+        "sourceCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "briefDate", "timezone", "title", "status", "kpis", "executiveSummary", "importantEmails", "financialUpdates", "careerOpportunities", "upcomingEvents", "categories", "skippedEmails", "skippedCount", "emailsAnalysed", "provider", "model", "executedAtIso", "latencyMs", "tokenCount", "tokenSource", "costAvailable", "summaryMarkdown", "topics", "sourceCount", "createdAt", "updatedAt"]
+    },
+    "BriefSchedule": {
+      "title": "BriefSchedule",
+      "description": "Per-user Daily Brief scheduling state and explicit recurring API consent.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "timeHHMM": {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "recurringConsent": {
+          "type": "boolean"
+        },
+        "consentAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "defaultProvider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "anthropic"]
+        },
+        "defaultModel": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "lastRunDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "lastStatus": {
+          "type": "string",
+          "enum": ["idle", "ready", "no_emails", "failed"]
+        },
+        "lastError": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "enabled", "timeHHMM", "timezone", "recurringConsent", "consentAtIso", "defaultProvider", "defaultModel", "lastRunDate", "lastStatus", "lastError", "updatedAt"]
+    },
+    "EvaluationResult": {
+      "title": "EvaluationResult",
+      "description": "User-specific model/prompt evaluation benchmark record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "suiteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "anthropic"]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "promptText": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "responseText": {
+          "type": "string",
+          "maxLength": 40000
+        },
+        "score": {
+          "type": "number"
+        },
+        "latencyMs": {
+          "type": "integer"
+        },
+        "tokenCount": {
+          "type": "integer"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "suiteName", "provider", "model", "promptText", "responseText", "score", "latencyMs", "tokenCount", "passed", "notes", "createdAt"]
+    },
+    "UsageLog": {
+      "title": "UsageLog",
+      "description": "Immutable per-user usage and tool execution audit log.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["chat", "document_upload", "gmail_sync", "web_search", "evaluation", "daily_brief"]
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["gemini", "openai", "anthropic", "tavily", "gmail", "system"]
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "error"]
+        },
+        "tokenCount": {
+          "type": "integer"
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "totalTokens": {
+          "type": "integer"
+        },
+        "tokenSource": {
+          "type": "string",
+          "enum": ["reported", "unavailable"]
+        },
+        "estimatedCostUsd": {
+          "type": "number"
+        },
+        "estimatedCostInr": {
+          "type": "number"
+        },
+        "costAvailable": {
+          "type": "boolean"
+        },
+        "toolCallCount": {
+          "type": "integer"
+        },
+        "executedAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "latencyMs": {
+          "type": "integer"
+        },
+        "toolsUsed": {
+          "type": "array",
+          "description": "Up to 10 tool labels used in this execution."
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "action", "provider", "model", "status", "tokenCount", "latencyMs", "toolsUsed", "errorMessage", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and workspace defaults."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Global custom instructions and settings."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User chat conversations."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Messages belonging to a user conversation."
+    },
+    "/users/{userId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "RAG document metadata and private object storage path."
+    },
+    "/users/{userId}/documents/{documentId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/DocumentChunk" },
+      "description": "Persistent indexed chunks and embeddings for a document."
+    },
+    "/users/{userId}/credentials/{credentialId}": {
+      "schema": { "$ref": "#/entities/EncryptedCredential" },
+      "description": "Server-encrypted AES-256-GCM BYOK credentials and status."
+    },
+    "/users/{userId}/connectedApps/{appId}": {
+      "schema": { "$ref": "#/entities/ConnectedApp" },
+      "description": "Connected external application state (Gmail, Tavily)."
+    },
+    "/users/{userId}/dailyBriefs/{briefId}": {
+      "schema": { "$ref": "#/entities/DailyBriefReport" },
+      "description": "Immutable per-day user Daily Brief reports."
+    },
+    "/users/{userId}/briefSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/BriefSchedule" },
+      "description": "User Daily Brief scheduling state and recurring API consent."
+    },
+    "/users/{userId}/evaluations/{evalId}": {
+      "schema": { "$ref": "#/entities/EvaluationResult" },
+      "description": "User-specific evaluation benchmark results."
+    },
+    "/users/{userId}/usageLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UsageLog" },
+      "description": "Immutable user usage and execution logs."
+    }
+  }
+}

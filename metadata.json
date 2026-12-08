@@ -1,0 +1,6 @@
+{
+  "name": "BYOK AI Harness",
+  "description": "A secure, Bring-Your-Own-Key AI workspace supporting OpenAI and Google Gemini, document RAG, web search, memory, and custom instructions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
